@@ -3,310 +3,270 @@ package com.example.teamtitans
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.activity.viewModels
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
 import com.example.teamtitans.ui.theme.TeamTitansTheme
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.OutlinedTextFieldDefaults
 
-// ACTIVIDAD 1: estructura de datos del jugador
-data class Jugador(
-    val id: Int,
-    val nombre: String,
-    val nickname: String,
-    val rol: String,
-    val imagen: Int
-)
 
-// La aplicación comienza con cinco jugadores
-private fun jugadoresIniciales(): List<Jugador> {
-    return listOf(
-        Jugador(1, "AlexPro", "AlexPro", "Atacante", R.drawable.jugador1),
-        Jugador(2, "ShadowX", "ShadowX", "Defensor", R.drawable.jugador2),
-        Jugador(3, "MartaGG", "MartaGG", "Soporte", R.drawable.jugador3),
-        Jugador(4, "Destroyer", "Destroyer", "Atacante", R.drawable.jugador4),
-        Jugador(5, "Martha", "Martha", "Central", R.drawable.jugador5)
-    )
-}
+
+// Rutas de navegación
+sealed interface Ruta
+data object Plantilla : Ruta
+data object Alta : Ruta
 
 class MainActivity : ComponentActivity() {
+
+    private val equipoViewModel: EquipoViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
 
         setContent {
             TeamTitansTheme {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize()
-                ) { innerPadding ->
-                    PantallaPrincipal(
-                        modifier = Modifier.padding(innerPadding)
-                    )
+
+                val backStack = remember {
+                    mutableStateListOf<Ruta>(Plantilla)
                 }
-            }
-        }
-    }
-}
 
-@Composable
-fun PantallaPrincipal(modifier: Modifier = Modifier) {
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = {
+                        if (backStack.size > 1) {
+                            backStack.removeLastOrNull()
+                        }
+                    },
+                    entryProvider = entryProvider {
 
-    // ACTIVIDAD 1 y 4: lista dinámica que actualiza la interfaz
-    val jugadores = remember {
-        mutableStateListOf<Jugador>().apply {
-            addAll(jugadoresIniciales())
-        }
-    }
+                        entry<Plantilla> {
+                            PantallaPlantilla(
+                                jugadores = equipoViewModel.jugadores,
+                                onAnadir = {
+                                    backStack.add(Alta)
+                                },
+                                onEliminar = { jugador ->
+                                    equipoViewModel.eliminarJugador(jugador)
+                                }
+                            )
+                        }
 
-    // ACTIVIDAD 2: estados del formulario.
-    // rememberSaveable conserva estos campos ante un cambio de configuración.
-    var nombreNuevo by rememberSaveable { mutableStateOf("") }
-    var nicknameNuevo by rememberSaveable { mutableStateOf("") }
-    var rolNuevo by rememberSaveable { mutableStateOf("") }
-    var errorFormulario by rememberSaveable { mutableStateOf("") }
+                        entry<Alta> {
+                            PantallaAlta(
+                                onGuardar = { nombre, nickname, rol ->
 
-    // ACTIVIDADES 4 y 5: jugador seleccionado para cada operación
-    var jugadorAEliminarId by remember { mutableStateOf<Int?>(null) }
-    var jugadorAEditarId by remember { mutableStateOf<Int?>(null) }
+                                    val nuevoId =
+                                        (equipoViewModel.jugadores.maxOfOrNull {
+                                            it.id
+                                        } ?: 0) + 1
 
-    // Datos que se muestran en el formulario de edición
-    var nombreEditado by remember { mutableStateOf("") }
-    var nicknameEditado by remember { mutableStateOf("") }
-    var rolEditado by remember { mutableStateOf("") }
-    var errorEdicion by remember { mutableStateOf("") }
-
-    Column(
-        modifier = modifier.fillMaxSize()
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "TEAM TITANS",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.headlineMedium
-                    )
-
-                    FormularioJugador(
-                        nombre = nombreNuevo,
-                        nickname = nicknameNuevo,
-                        rol = rolNuevo,
-                        error = errorFormulario,
-                        onNombreChange = { nombreNuevo = it },
-                        onNicknameChange = { nicknameNuevo = it },
-                        onRolChange = { rolNuevo = it },
-                        onAnadir = {
-                            if (
-                                nombreNuevo.isBlank() ||
-                                nicknameNuevo.isBlank() ||
-                                rolNuevo.isBlank()
-                            ) {
-                                errorFormulario = "Completa todos los campos"
-                            } else {
-                                val nuevoId =
-                                    (jugadores.maxOfOrNull { it.id } ?: 0) + 1
-
-                                jugadores.add(
-                                    Jugador(
+                                    val nuevoJugador = Jugador(
                                         id = nuevoId,
-                                        nombre = nombreNuevo.trim(),
-                                        nickname = nicknameNuevo.trim(),
-                                        rol = rolNuevo.trim(),
+                                        nombre = nombre,
+                                        nickname = nickname,
+                                        rol = rol,
                                         imagen = R.drawable.jugador1
                                     )
-                                )
 
-                                nombreNuevo = ""
-                                nicknameNuevo = ""
-                                rolNuevo = ""
-                                errorFormulario = ""
-                            }
+                                    equipoViewModel.anadirJugador(nuevoJugador)
+
+                                    backStack.removeLastOrNull()
+                                },
+                                onCancelar = {
+                                    backStack.removeLastOrNull()
+                                }
+                            )
                         }
-                    )
-                }
-            }
-
-            // ACTIVIDAD 3: items recorre la lista y key identifica cada jugador
-            items(
-                items = jugadores,
-                key = { jugador -> jugador.id }
-            ) { jugador ->
-                TarjetaJugador(
-                    jugador = jugador,
-                    onEditar = {
-                        jugadorAEditarId = jugador.id
-                        nombreEditado = jugador.nombre
-                        nicknameEditado = jugador.nickname
-                        rolEditado = jugador.rol
-                        errorEdicion = ""
-                    },
-                    onEliminar = {
-                        jugadorAEliminarId = jugador.id
                     }
                 )
             }
         }
     }
+}
 
-    // ACTIVIDAD 4: diálogo de confirmación para eliminar
-    val jugadorAEliminar = jugadores.find {
-        it.id == jugadorAEliminarId
-    }
+// PANTALLA 1: Plantilla del equipo
+@Composable
+fun PantallaPlantilla(
+    jugadores: List<Jugador>,
+    onAnadir: () -> Unit,
+    onEliminar: (Jugador) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(top = 85.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
 
-    if (jugadorAEliminar != null) {
-        AlertDialog(
-            onDismissRequest = {
-                jugadorAEliminarId = null
-            },
-            title = {
-                Text("Eliminar jugador")
-            },
-            text = {
-                Text(
-                    "¿Estás seguro de que deseas eliminar a ${jugadorAEliminar.nickname}?"
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        jugadores.removeAll {
-                            it.id == jugadorAEliminar.id
+        Text(
+            text = "TEAM TITANS",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        Text(
+            text = "Integrantes: ${jugadores.size}",
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        Button(
+            onClick = onAnadir,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Añadir jugador")
+        }
+
+        if (jugadores.isEmpty()) {
+
+            Text("Todavía no hay jugadores. ¡Crea el primero!")
+
+        } else {
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(
+                    items = jugadores,
+                    key = { jugador -> jugador.id }
+                ) { jugador ->
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+
+                            Image(
+                                painter = painterResource(
+                                    id = jugador.imagen
+                                ),
+                                contentDescription = jugador.nombre,
+                                modifier = Modifier
+                                    .size(65.dp)
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 12.dp)
+                            ) {
+                                Text(
+                                    text = jugador.nombre,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+
+                                Text("Nickname: ${jugador.nickname}")
+                                Text("Rol: ${jugador.rol}")
+                            }
+
+                            Button(
+                                onClick = {
+                                    onEliminar(jugador)
+                                }
+                            ) {
+                                Text("Eliminar")
+                            }
                         }
-                        jugadorAEliminarId = null
                     }
-                ) {
-                    Text("Eliminar")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        jugadorAEliminarId = null
-                    }
-                ) {
-                    Text("Cancelar")
                 }
             }
-        )
-    }
-
-    // ACTIVIDAD 5: diálogo para editar los datos del jugador
-    val jugadorAEditar = jugadores.find {
-        it.id == jugadorAEditarId
-    }
-
-    if (jugadorAEditar != null) {
-        DialogoEditarJugador(
-            nombre = nombreEditado,
-            nickname = nicknameEditado,
-            rol = rolEditado,
-            error = errorEdicion,
-            onNombreChange = { nombreEditado = it },
-            onNicknameChange = { nicknameEditado = it },
-            onRolChange = { rolEditado = it },
-            onGuardar = {
-                if (
-                    nombreEditado.isBlank() ||
-                    nicknameEditado.isBlank() ||
-                    rolEditado.isBlank()
-                ) {
-                    errorEdicion = "Completa todos los campos"
-                } else {
-                    val posicion = jugadores.indexOfFirst {
-                        it.id == jugadorAEditar.id
-                    }
-
-                    if (posicion != -1) {
-                        jugadores[posicion] = jugadorAEditar.copy(
-                            nombre = nombreEditado.trim(),
-                            nickname = nicknameEditado.trim(),
-                            rol = rolEditado.trim()
-                        )
-                    }
-
-                    jugadorAEditarId = null
-                    errorEdicion = ""
-                }
-            },
-            onCancelar = {
-                jugadorAEditarId = null
-                errorEdicion = ""
-            }
-        )
+        }
     }
 }
 
-// Formulario para añadir jugadores
+// PANTALLA 2: Alta de jugador
 @Composable
-fun FormularioJugador(
-    nombre: String,
-    nickname: String,
-    rol: String,
-    error: String,
-    onNombreChange: (String) -> Unit,
-    onNicknameChange: (String) -> Unit,
-    onRolChange: (String) -> Unit,
-    onAnadir: () -> Unit
+fun PantallaAlta(
+    onGuardar: (String, String, String) -> Unit,
+    onCancelar: () -> Unit
 ) {
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var nickname by rememberSaveable { mutableStateOf("") }
+    var rol by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf("") }
+
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(top = 55.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+
+        Text(
+            text = "Alta de jugador",
+            style = MaterialTheme.typography.headlineMedium
+        )
+
         OutlinedTextField(
             value = nombre,
-            onValueChange = onNombreChange,
+            onValueChange = { nombre = it },
             label = { Text("Nombre") },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = androidx.compose.ui.graphics.Color.Black,
+                unfocusedTextColor = androidx.compose.ui.graphics.Color.Black,
+                focusedLabelColor = androidx.compose.ui.graphics.Color(45, 55, 75),
+                unfocusedLabelColor = androidx.compose.ui.graphics.Color.DarkGray,
+                cursorColor = androidx.compose.ui.graphics.Color.Black
+            ),
+
         )
 
         OutlinedTextField(
             value = nickname,
-            onValueChange = onNicknameChange,
+            onValueChange = { nickname = it },
             label = { Text("Nickname") },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = androidx.compose.ui.graphics.Color.Black,
+                unfocusedTextColor = androidx.compose.ui.graphics.Color.Black,
+                focusedLabelColor = androidx.compose.ui.graphics.Color(45, 55, 75),
+                unfocusedLabelColor = androidx.compose.ui.graphics.Color.DarkGray,
+                cursorColor = androidx.compose.ui.graphics.Color.Black
+            ),
         )
 
         OutlinedTextField(
             value = rol,
-            onValueChange = onRolChange,
+            onValueChange = { rol = it },
             label = { Text("Rol") },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = androidx.compose.ui.graphics.Color.Black,
+                unfocusedTextColor = androidx.compose.ui.graphics.Color.Black,
+                focusedLabelColor = androidx.compose.ui.graphics.Color(45, 55, 75),
+                unfocusedLabelColor = androidx.compose.ui.graphics.Color.DarkGray,
+                cursorColor = androidx.compose.ui.graphics.Color.Black
+            ),
         )
 
         if (error.isNotEmpty()) {
@@ -317,123 +277,40 @@ fun FormularioJugador(
         }
 
         Button(
-            onClick = onAnadir,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            Text("Añadir jugador")
-        }
-    }
-}
+            onClick = {
 
-// Tarjeta que muestra los datos y los botones de cada jugador
-@Composable
-fun TarjetaJugador(
-    jugador: Jugador,
-    onEditar: () -> Unit,
-    onEliminar: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(
-                painter = painterResource(id = jugador.imagen),
-                contentDescription = "Imagen de ${jugador.nombre}",
-                modifier = Modifier
-                    .size(80.dp)
-                    .clip(CircleShape),
-                contentScale = ContentScale.Crop
-            )
+                error = when {
+                    nombre.isBlank() ->
+                        "Completa el campo Nombre"
 
-            Column(
-                modifier = Modifier.padding(start = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = jugador.nombre,
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Text(text = "Nickname: ${jugador.nickname}")
-                Text(text = "Rol: ${jugador.rol}")
-            }
-        }
+                    nickname.isBlank() ->
+                        "Completa el campo Nickname"
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(onClick = onEditar) {
-                Text("Editar")
-            }
+                    rol.isBlank() ->
+                        "Completa el campo Rol"
 
-            Button(onClick = onEliminar) {
-                Text("Eliminar")
-            }
-        }
-    }
-}
+                    else -> ""
+                }
 
-// Diálogo con los campos editables del jugador
-@Composable
-fun DialogoEditarJugador(
-    nombre: String,
-    nickname: String,
-    rol: String,
-    error: String,
-    onNombreChange: (String) -> Unit,
-    onNicknameChange: (String) -> Unit,
-    onRolChange: (String) -> Unit,
-    onGuardar: () -> Unit,
-    onCancelar: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onCancelar,
-        title = {
-            Text("Editar jugador")
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = nombre,
-                    onValueChange = onNombreChange,
-                    label = { Text("Nombre") }
-                )
-
-                OutlinedTextField(
-                    value = nickname,
-                    onValueChange = onNicknameChange,
-                    label = { Text("Nickname") }
-                )
-
-                OutlinedTextField(
-                    value = rol,
-                    onValueChange = onRolChange,
-                    label = { Text("Rol") }
-                )
-
-                if (error.isNotEmpty()) {
-                    Text(
-                        text = error,
-                        color = MaterialTheme.colorScheme.error
+                if (error.isEmpty()) {
+                    onGuardar(
+                        nombre.trim(),
+                        nickname.trim(),
+                        rol.trim()
                     )
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onGuardar) {
-                Text("Guardar")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancelar) {
-                Text("Cancelar")
-            }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Guardar")
         }
-    )
+
+        OutlinedButton(
+            onClick = onCancelar,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Cancelar",
+                color = androidx.compose.ui.graphics.Color.DarkGray)
+        }
+    }
 }
